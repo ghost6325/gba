@@ -12,7 +12,7 @@
       color: #eee;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 20px; }
+    body { margin: 0; padding: 20px; overscroll-behavior-y: none; }
     main { width: min(900px, 100%); margin: 0 auto; }
     h1 { margin: 0 0 14px; font-size: 1.45rem; }
     h2 { margin: 0 0 12px; font-size: 1rem; }
@@ -53,7 +53,11 @@
       color: #b9d8ff;
       overflow-wrap: anywhere;
     }
-    #game-shell { width: 100%; max-width: 640px; height: 480px; margin: 16px auto 0; background: #000; }
+    #game-shell {
+      width: 100%; max-width: 640px; height: 480px; margin: 16px auto 0;
+      background: #000; overflow: hidden; overscroll-behavior: contain;
+      touch-action: none;
+    }
     #game { width: 100%; height: 100%; }
     .muted { color: #aaa; font-size: .88rem; line-height: 1.45; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -104,7 +108,7 @@
   <script>
     // Replace these two placeholders with your Supabase Project URL and
     // publishable key (or the legacy anon key). Never use the service_role key.
-    const SUPABASE_URL = "https://rtwblmlwtsrbbxlyzgjg.supabase.co";
+    const SUPABASE_URL = "https://rtwblmlwtsrbbxlyzgjg.supabase.co ";
     const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_0F6UA35Ikl6oMH4g-DMj6g_DVqoYDx1";
     const STORAGE_BUCKET = "saves";
 
@@ -122,6 +126,7 @@
     let uploadInProgress = false;
     let queuedSaveBytes = null;
     let emulatorStarted = false;
+    let saveUpdateCount = 0;
 
     function setStatus(message) {
       statusElement.textContent = message;
@@ -239,14 +244,16 @@
       const emulator = window.EJS_emulator;
       if (!emulator || !currentSaveObjectPath) return;
 
-      // Pause before checking cloud storage so the player cannot create a new
-      // save while the cloud save is being restored.
+      // Pause while checking/restoring so a local game save cannot race with
+      // the cloud download.
       emulator.pause();
       cloudRestoreFinished = false;
-      setStatus("Game started. Checking for a cloud save...");
+      setStatus("Game started. Checking Supabase for an existing save...");
 
       try {
-        const { manager, path } = await waitForSaveFilePath();
+        // Important: check Storage FIRST. On a new game there is no remote
+        // object, so we can arm uploads without depending on GameManager's
+        // internal filesystem API at all.
         const { data, error } = await supabaseClient
           .storage
           .from(STORAGE_BUCKET)
@@ -255,7 +262,7 @@
         if (error) {
           if (isObjectNotFound(error)) {
             cloudRestoreFinished = true;
-            setStatus("No cloud save exists yet. Playing with this browser's local save; new saves will sync to the cloud.");
+            setStatus("No cloud save exists yet. Automatic uploads are enabled; make an in-game save and wait for the next save flush.");
             return;
           }
           throw error;
@@ -264,23 +271,32 @@
         const saveBytes = new Uint8Array(await data.arrayBuffer());
         if (saveBytes.byteLength === 0) {
           cloudRestoreFinished = true;
-          setStatus("Cloud save file is empty. Continuing with the browser's local save.");
+          setStatus("The cloud save is empty. Automatic uploads are enabled; make an in-game save to create a new one.");
           return;
         }
 
+        // Only existing cloud saves require the EmulatorJS filesystem bridge.
+        const { manager, path } = await waitForSaveFilePath();
         manager.FS.writeFile(path, saveBytes);
         await new Promise((resolve, reject) => {
+          if (typeof manager.FS.syncfs !== "function") {
+            reject(new Error("EmulatorJS filesystem does not expose syncfs()."));
+            return;
+          }
           manager.FS.syncfs(false, error => error ? reject(error) : resolve());
         });
+        if (typeof manager.loadSaveFiles !== "function") {
+          throw new Error("EmulatorJS GameManager does not expose loadSaveFiles().");
+        }
         manager.loadSaveFiles();
         cloudRestoreFinished = true;
-        setStatus(`Cloud save restored (${saveBytes.byteLength.toLocaleString()} bytes).`);
+        setStatus(`Cloud save restored (${saveBytes.byteLength.toLocaleString()} bytes). Automatic uploads are enabled.`);
       } catch (error) {
         console.error("Cloud restore failed:", error);
-        // Do not upload over a possibly valid remote save if the download or
-        // restore failed for a reason other than the object not existing.
+        // Fail closed: never overwrite a possibly valid remote save when its
+        // contents could not be restored into the emulator.
         cloudRestoreFinished = false;
-        setStatus(`Cloud restore failed; continuing locally and pausing cloud uploads: ${error.message || error}`);
+        setStatus(`Cloud restore failed; cloud uploads are paused to protect your existing save: ${error.message || error}`);
       } finally {
         emulator.play();
       }
@@ -294,10 +310,11 @@
         while (queuedSaveBytes) {
           const bytes = queuedSaveBytes;
           queuedSaveBytes = null;
+          const saveBlob = new Blob([bytes], { type: "application/octet-stream" });
           const { error } = await supabaseClient
             .storage
             .from(STORAGE_BUCKET)
-            .upload(currentSaveObjectPath, bytes, {
+            .upload(currentSaveObjectPath, saveBlob, {
               upsert: true,
               contentType: "application/octet-stream",
               cacheControl: "0"
@@ -314,10 +331,29 @@
     }
 
     function onEmulatorSaveUpdate(event) {
-      if (!cloudRestoreFinished || !currentUser || !currentSaveObjectPath || !event?.save) return;
+      saveUpdateCount += 1;
+      console.info("EmulatorJS save update callback fired", {
+        count: saveUpdateCount,
+        hasSave: Boolean(event?.save),
+        saveType: event?.save?.constructor?.name || typeof event?.save
+      });
+
+      if (!cloudRestoreFinished || !currentUser || !currentSaveObjectPath) {
+        console.warn("Save update arrived before cloud restore/auth was ready; not uploading it.");
+        return;
+      }
+      if (!event?.save) {
+        setStatus("EmulatorJS reported a save update, but provided no save buffer. Check the browser console.");
+        return;
+      }
+
       try {
         const bytes = toUint8Array(event.save);
-        if (!bytes.byteLength) return;
+        if (!bytes.byteLength) {
+          setStatus("EmulatorJS reported a save update, but the save file is empty.");
+          return;
+        }
+        setStatus(`Game save detected (${bytes.byteLength.toLocaleString()} bytes). Uploading to Supabase...`);
         queuedSaveBytes = bytes;
         void uploadQueuedSaves();
       } catch (error) {
@@ -336,6 +372,23 @@
       console.error(event.error || event.message);
       setStatus(`Page error: ${event.message}`);
     });
+
+    // Arrow keys (and Space) are emulator controls while a game is running.
+    // Prevent the browser's default page scrolling, but do NOT stop propagation:
+    // EmulatorJS still receives the same keyboard events.
+    window.addEventListener("keydown", event => {
+      if (!emulatorStarted) return;
+      const target = event.target;
+      const isTextEntry = target instanceof HTMLElement && (
+        target.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+      );
+      if (isTextEntry) return;
+
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(event.key)) {
+        event.preventDefault();
+      }
+    }, { capture: true });
 
     romInput.addEventListener("change", async event => {
       const file = event.target.files?.[0];
@@ -370,6 +423,8 @@
         // methods that are implementation-facing rather than a stable public API.
         window.EJS_pathtodata = "https://cdn.emulatorjs.org/4.2.3/data/";
         window.EJS_startOnLoaded = true;
+        // Every 10 seconds EmulatorJS flushes battery-save data and emits its
+        // save-update callback when that data has changed.
         window.EJS_fixedSaveInterval = 10000;
         window.EJS_onGameStart = () => { void handleGameStart(); };
         window.EJS_onSaveUpdate = onEmulatorSaveUpdate;
