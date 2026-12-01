@@ -122,11 +122,16 @@
     let supabaseClient = null;
     let currentUser = null;
     let currentSaveObjectPath = null;
+    let currentRomHash = null;
     let cloudRestoreFinished = false;
     let uploadInProgress = false;
     let queuedSaveBytes = null;
     let emulatorStarted = false;
-    let saveUpdateCount = 0;
+    let saveSyncTimer = null;
+    let saveEventRegistered = false;
+    let lastUploadedHash = null;
+    let lastQueuedHash = null;
+    let gameStartHandled = false;
 
     function setStatus(message) {
       statusElement.textContent = message;
@@ -308,9 +313,9 @@
 
       try {
         while (queuedSaveBytes) {
-          const bytes = queuedSaveBytes;
+          const item = queuedSaveBytes;
           queuedSaveBytes = null;
-          const saveBlob = new Blob([bytes], { type: "application/octet-stream" });
+          const saveBlob = new Blob([item.bytes], { type: "application/octet-stream" });
           const { error } = await supabaseClient
             .storage
             .from(STORAGE_BUCKET)
@@ -319,53 +324,126 @@
               contentType: "application/octet-stream",
               cacheControl: "0"
             });
-          if (error) throw error;
-          setStatus(`Cloud save synchronized (${bytes.byteLength.toLocaleString()} bytes).`);
+          if (error) {
+            if (!queuedSaveBytes) queuedSaveBytes = item;
+            throw error;
+          }
+          lastUploadedHash = item.hash;
+          setStatus(`Cloud save synchronized (${item.bytes.byteLength.toLocaleString()} bytes).`);
         }
       } catch (error) {
         console.error("Cloud save upload failed:", error);
-        setStatus(`Cloud upload failed: ${error.message || error}. The next changed save will try again.`);
+        setStatus(`Cloud upload failed: ${error.message || error}. It will retry on the next save flush.`);
       } finally {
         uploadInProgress = false;
       }
     }
 
-    function onEmulatorSaveUpdate(event) {
-      saveUpdateCount += 1;
-      console.info("EmulatorJS save update callback fired", {
-        count: saveUpdateCount,
-        hasSave: Boolean(event?.save),
-        saveType: event?.save?.constructor?.name || typeof event?.save
-      });
-
+    async function queueSaveBytes(rawSave, source) {
       if (!cloudRestoreFinished || !currentUser || !currentSaveObjectPath) {
-        console.warn("Save update arrived before cloud restore/auth was ready; not uploading it.");
+        console.warn(`${source}: ignored because cloud restore/auth is not ready.`);
         return;
       }
-      if (!event?.save) {
-        setStatus("EmulatorJS reported a save update, but provided no save buffer. Check the browser console.");
-        return;
-      }
-
       try {
-        const bytes = toUint8Array(event.save);
+        const bytes = toUint8Array(rawSave);
         if (!bytes.byteLength) {
-          setStatus("EmulatorJS reported a save update, but the save file is empty.");
+          setStatus(`${source}: EmulatorJS returned an empty save file.`);
           return;
         }
-        setStatus(`Game save detected (${bytes.byteLength.toLocaleString()} bytes). Uploading to Supabase...`);
-        queuedSaveBytes = bytes;
+        const exactBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        const hash = await sha256Hex(exactBuffer);
+        if (hash === lastUploadedHash) return;
+        if (hash === lastQueuedHash) {
+          if (queuedSaveBytes) void uploadQueuedSaves();
+          return;
+        }
+        lastQueuedHash = hash;
+        queuedSaveBytes = { bytes, hash };
+        setStatus(`${source}: ${bytes.byteLength.toLocaleString()} bytes detected. Uploading...`);
         void uploadQueuedSaves();
       } catch (error) {
-        console.error("Could not read EmulatorJS save data:", error);
-        setStatus(`Could not read game save data: ${error.message || error}`);
+        console.error(`${source}: could not queue save data:`, error);
+        setStatus(`${source}: could not read save data: ${error.message || error}`);
       }
     }
 
+    function onSaveFilesEvent(saveBytes) {
+      console.info("EmulatorJS saveSaveFiles event received", {
+        type: saveBytes?.constructor?.name || typeof saveBytes,
+        size: saveBytes?.byteLength ?? saveBytes?.length ?? 0
+      });
+      void queueSaveBytes(saveBytes, "Automatic save flush");
+    }
+
+    function downloadSaveBackup(rawSave) {
+      try {
+        const bytes = toUint8Array(rawSave);
+        const blobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.download = `${currentRomHash || "game-save"}.srm`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 30000);
+      } catch (error) {
+        console.error("Could not create local save backup:", error);
+      }
+    }
+
+    function onManualSaveExport(event) {
+      console.info("EmulatorJS manual Export Save pressed", {
+        type: event?.save?.constructor?.name || typeof event?.save,
+        size: event?.save?.byteLength ?? 0
+      });
+      if (event?.save) {
+        void queueSaveBytes(event.save, "Manual Export Save");
+        // Keep the familiar Export Save action useful as a local backup too.
+        downloadSaveBackup(event.save);
+      } else {
+        setStatus("Export Save was pressed, but EmulatorJS supplied no save data.");
+      }
+    }
+
+    function startSaveSync() {
+      const emulator = window.EJS_emulator;
+      const manager = emulator?.gameManager;
+      if (!emulator || !manager || typeof manager.saveSaveFiles !== "function") {
+        throw new Error("EmulatorJS 4.2.3 did not expose GameManager.saveSaveFiles().");
+      }
+
+      if (!saveEventRegistered) {
+        // EmulatorJS 4.2.3 emits this event with the current battery-save bytes
+        // whenever GameManager.saveSaveFiles() flushes the core save to disk.
+        emulator.on("saveSaveFiles", onSaveFilesEvent);
+        saveEventRegistered = true;
+      }
+
+      if (saveSyncTimer) clearInterval(saveSyncTimer);
+      // The EJS_fixedSaveInterval option belongs to a newer development line,
+      // not the pinned 4.2.3 loader. Call the 4.2.3 GameManager method directly.
+      saveSyncTimer = setInterval(() => {
+        if (!cloudRestoreFinished) return;
+        try {
+          manager.saveSaveFiles();
+        } catch (error) {
+          console.error("EmulatorJS save flush failed:", error);
+          setStatus(`Could not flush the emulator save: ${error.message || error}`);
+        }
+      }, 15000);
+
+      setStatus("Cloud save is ready. Automatic battery-save sync runs every 15 seconds; Export Save also uploads a copy.");
+    }
+
     async function handleGameStart() {
+      if (gameStartHandled) return;
+      gameStartHandled = true;
       emulatorStarted = true;
       romInput.disabled = true;
       await restoreCloudSave();
+      if (cloudRestoreFinished) {
+        startSaveSync();
+      } else {
+        setStatus("Cloud restore did not complete. Automatic uploads are paused to protect any existing cloud save.");
+      }
     }
 
     window.addEventListener("error", event => {
@@ -408,9 +486,20 @@
       try {
         const romBuffer = await file.arrayBuffer();
         const romHash = await sha256Hex(romBuffer);
-        currentSaveObjectPath = `${currentUser.id}/gba/${romHash}.sav`;
+        currentRomHash = romHash;
+        // mGBA's GBA battery-save file is an SRAM-style .srm file.
+        // The extension does not change the bytes, but matching it avoids confusion.
+        currentSaveObjectPath = `${currentUser.id}/gba/${romHash}.srm`;
         cloudRestoreFinished = false;
         queuedSaveBytes = null;
+        lastUploadedHash = null;
+        lastQueuedHash = null;
+        if (saveSyncTimer) {
+          clearInterval(saveSyncTimer);
+          saveSyncTimer = null;
+        }
+        saveEventRegistered = false;
+        gameStartHandled = false;
 
         const displayName = file.name.replace(/\.[^.]+$/, "");
         setStatus(`Loading ${displayName}. Cloud save key: ${romHash.slice(0, 12)}...`);
@@ -423,11 +512,10 @@
         // methods that are implementation-facing rather than a stable public API.
         window.EJS_pathtodata = "https://cdn.emulatorjs.org/4.2.3/data/";
         window.EJS_startOnLoaded = true;
-        // Every 10 seconds EmulatorJS flushes battery-save data and emits its
-        // save-update callback when that data has changed.
-        window.EJS_fixedSaveInterval = 10000;
+        // EmulatorJS 4.2.3 supports EJS_onGameStart and EJS_onSaveSave.
+        // Automatic uploads subscribe to its saveSaveFiles event after startup.
         window.EJS_onGameStart = () => { void handleGameStart(); };
-        window.EJS_onSaveUpdate = onEmulatorSaveUpdate;
+        window.EJS_onSaveSave = onManualSaveExport;
 
         const script = document.createElement("script");
         script.src = "https://cdn.emulatorjs.org/4.2.3/data/loader.js";
