@@ -57,19 +57,33 @@
     #game-shell {
       width: 100%; max-width: 640px; aspect-ratio: 4 / 3; height: auto;
       margin: 16px auto 0; background: #000; overflow: hidden;
-      /* Keep game gestures inside the player, but leave the rest of the page
-         normally scrollable on phones. */
+      /* Keep touch input inside the emulator; page scrolling remains available outside it. */
       touch-action: none;
-    }
-    @media (max-width: 600px) {
-      body { padding: 12px; }
-      section { padding: 13px; }
-      #game-shell { margin-top: 12px; }
     }
     #game { width: 100%; height: 100%; }
     .muted { color: #aaa; font-size: .88rem; line-height: 1.45; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    #signedIn { display: none; }
+    #signedIn {
+      display: none;
+      margin: 8px 0 12px;
+      padding: 8px 12px;
+      border-radius: 9px;
+      background: #191919;
+      border: 1px solid #333;
+    }
+    #signedIn .row { gap: 8px; }
+    #userLabel { min-width: 0; overflow-wrap: anywhere; }
+    #signOut { margin: 0; min-height: 36px; padding: 6px 12px; }
+    @media (max-width: 600px) {
+      body { padding: 12px; }
+      section { padding: 13px; }
+      #game-shell {
+        width: 100%; max-width: none;
+        height: min(62vh, 520px); min-height: 360px;
+        aspect-ratio: auto;
+        margin-top: 12px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -93,10 +107,7 @@
 
     <section id="signedIn">
       <div class="row">
-        <div style="flex:1; min-width: 220px">
-          <strong>Signed in</strong>
-          <div class="muted" id="userLabel"></div>
-        </div>
+        <div class="muted" id="userLabel" style="flex:1"></div>
         <button id="signOut" type="button">Sign out</button>
       </div>
     </section>
@@ -157,7 +168,7 @@
       authSection.style.display = user ? "none" : "block";
       signedInSection.style.display = user ? "block" : "none";
       romInput.disabled = !user || emulatorStarted;
-      userLabel.textContent = user ? `${user.email || "User"} · ${user.id}` : "";
+      userLabel.textContent = user ? (user.email || "Signed in") : "";
       if (user) setStatus("Signed in. Choose a GBA ROM.");
     }
 
@@ -532,6 +543,11 @@
         // Pin the data path because cloud restore uses EmulatorJS GameManager
         // methods that are implementation-facing rather than a stable public API.
         window.EJS_pathtodata = "https://cdn.emulatorjs.org/4.2.3/data/";
+        // Force EmulatorJS's touch-oriented interface on phones/tablets.
+        // Desktop browsers retain the normal desktop interface.
+        const hasTouchInput = window.matchMedia?.("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+        window.EJS_browserMode = hasTouchInput ? "mobile" : "desktop";
+        window.EJS_controlScheme = "gba";
         window.EJS_startOnLoaded = true;
         // EmulatorJS 4.2.3 supports EJS_onGameStart and EJS_onSaveSave.
         // Automatic uploads subscribe to its saveSaveFiles event after startup.
