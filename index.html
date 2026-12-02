@@ -64,7 +64,8 @@
     #userLabel { min-width: 0; overflow-wrap: anywhere; }
     #signOut { margin: 0; min-height: 36px; padding: 6px 12px; }
 
-    /* Dedicated play workspace: sidebar on desktop, drawer on narrow screens. */
+    /* Focused play view: the emulator owns the whole viewport. The sidebar
+       is an off-canvas drawer on every screen size, never a permanent column. */
     #playLayout { display: none; }
     body.game-mode {
       min-height: 100dvh;
@@ -77,27 +78,34 @@
       position: fixed;
       inset: 0;
       z-index: 9000;
-      display: grid;
-      grid-template-columns: 284px minmax(0, 1fr);
-      min-width: 0;
-      min-height: 0;
+      display: block;
       width: 100vw;
       height: 100dvh;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
       background: #000;
     }
     #playSidebar {
-      grid-column: 1;
-      grid-row: 1;
+      position: fixed;
+      z-index: 9003;
+      inset: 0 auto 0 0;
       display: flex;
       flex-direction: column;
       gap: 18px;
+      width: min(320px, 88vw);
+      max-width: calc(100vw - 48px);
       min-width: 0;
       min-height: 0;
       overflow-y: auto;
-      padding: 22px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+      padding: calc(18px + env(safe-area-inset-top, 0px)) 18px calc(22px + env(safe-area-inset-bottom, 0px));
       background: #15171c;
-      border-right: 1px solid #30343c;
+      border-right: 1px solid #3c424d;
+      box-shadow: 18px 0 48px rgba(0, 0, 0, .42);
+      transform: translateX(-105%);
+      transition: transform .22s ease;
     }
+    body.sidebar-open #playSidebar { transform: translateX(0); }
     .sidebar-brand {
       display: flex;
       align-items: center;
@@ -167,40 +175,37 @@
     #sidebarSignOut { background: #333; border-color: #555; }
 
     #playStage {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
       margin: 0;
       padding: 0;
       border: 0;
       border-radius: 0;
-      grid-column: 2;
-      grid-row: 1;
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      min-height: 0;
       background: #000;
     }
     #playTopbar {
+      position: absolute;
+      z-index: 9001;
+      top: calc(env(safe-area-inset-top, 0px) + 8px);
+      left: calc(env(safe-area-inset-left, 0px) + 8px);
       display: flex;
       align-items: center;
-      gap: 12px;
-      flex: 0 0 52px;
-      height: 52px;
-      min-width: 0;
-      padding: 0 16px;
-      background: #101216;
-      border-bottom: 1px solid #292d34;
+      gap: 10px;
+      width: auto;
+      height: 44px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      pointer-events: none;
     }
-    #playTopbar .topbar-game-title {
-      min-width: 0;
-      overflow: hidden;
-      color: #e7eaf0;
-      font-size: .9rem;
-      font-weight: 600;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
+    #playTopbar .topbar-game-title { display: none; }
     #sidebarToggle, #sidebarClose {
-      display: none;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
       width: 44px;
@@ -209,81 +214,36 @@
       min-height: 44px;
       margin: 0;
       padding: 0;
-      border: 1px solid #454b56;
+      border: 1px solid rgba(255,255,255,.25);
       border-radius: 10px;
-      background: #222832;
+      background: rgba(25, 29, 36, .88);
       color: #fff;
       font-size: 1.25rem;
+      pointer-events: auto;
+      backdrop-filter: blur(8px);
     }
     #game-shell {
-      position: relative;
-      flex: 1 1 auto;
+      position: absolute;
+      inset: 0;
       width: 100%;
+      height: 100%;
       min-width: 0;
       min-height: 0;
-      height: auto;
       margin: 0;
       overflow: hidden;
       background: #000;
       touch-action: none;
     }
     #game { width: 100%; height: 100%; min-width: 0; min-height: 0; }
-    #sidebarBackdrop { display: none; }
-
-    @media (max-width: 760px) {
-      body { padding: 12px; }
-      section { padding: 13px; }
-      body.game-mode #playLayout { display: block; }
-      #playSidebar {
-        position: fixed;
-        z-index: 9003;
-        inset: 0 auto 0 0;
-        width: min(86vw, 330px);
-        max-width: calc(100vw - 48px);
-        padding-top: calc(16px + env(safe-area-inset-top, 0px));
-        transform: translateX(-105%);
-        transition: transform .22s ease;
-        box-shadow: 18px 0 48px rgba(0, 0, 0, .42);
-        border-right: 1px solid #3c424d;
-      }
-      body.sidebar-open #playSidebar { transform: translateX(0); }
-      #sidebarBackdrop {
-        position: fixed;
-        z-index: 9002;
-        inset: 0;
-        background: rgba(0, 0, 0, .62);
-      }
-      body.sidebar-open #sidebarBackdrop { display: block; }
-      #playStage { position: absolute; inset: 0; width: 100%; height: 100%; }
-      #playTopbar {
-        position: absolute;
-        z-index: 9001;
-        top: calc(env(safe-area-inset-top, 0px) + 8px);
-        left: calc(env(safe-area-inset-left, 0px) + 8px);
-        right: 8px;
-        height: 44px;
-        padding: 0;
-        border: 0;
-        background: transparent;
-        pointer-events: none;
-      }
-      #sidebarToggle { display: inline-flex; pointer-events: auto; }
-      #playTopbar .topbar-game-title {
-        max-width: calc(100vw - 84px);
-        padding: 8px 10px;
-        border-radius: 8px;
-        background: rgba(10, 12, 16, .55);
-        font-size: .8rem;
-        pointer-events: none;
-      }
-      #game-shell {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100dvh;
-        flex: none;
-      }
+    #sidebarBackdrop {
+      display: none;
+      position: fixed;
+      z-index: 9002;
+      inset: 0;
+      background: rgba(0, 0, 0, .62);
     }
+    body.sidebar-open #sidebarBackdrop { display: block; }
+
     @media (prefers-reduced-motion: reduce) {
       #playSidebar { transition: none; }
     }
@@ -371,7 +331,7 @@
   <script>
     // Replace these two placeholders with your Supabase Project URL and
     // publishable key (or the legacy anon key). Never use the service_role key.
-    const SUPABASE_URL = "https://rtwblmlwtsrbbxlyzgjg.supabase.co";
+     const SUPABASE_URL = "https://rtwblmlwtsrbbxlyzgjg.supabase.co";
     const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_0F6UA35Ikl6oMH4g-DMj6g_DVqoYDx1";
     const STORAGE_BUCKET = "saves";
 
