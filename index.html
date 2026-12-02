@@ -32,11 +32,7 @@
       border: 1px solid #444;
       padding: 9px 11px;
     }
-    input {
-      width: 100%;
-      background: #101010;
-      color: #eee;
-    }
+    input { width: 100%; background: #101010; color: #eee; }
     input[type="file"] { max-width: 100%; }
     button {
       margin-top: 12px;
@@ -54,87 +50,7 @@
       color: #b9d8ff;
       overflow-wrap: anywhere;
     }
-    #game-shell {
-      width: 100%; max-width: 640px; aspect-ratio: 4 / 3; height: auto;
-      margin: 16px auto 0; background: #000; overflow: hidden;
-      /* Keep touch input inside the emulator; page scrolling remains available outside it. */
-      touch-action: none;
-    }
-    #game { width: 100%; height: 100%; }
     .muted { color: #aaa; font-size: .88rem; line-height: 1.45; }
-
-    /* The play screen has its own small menu; the library UI stays out of the way. */
-    #gameMenuButton {
-      display: none;
-      position: fixed;
-      z-index: 100000;
-      top: calc(env(safe-area-inset-top, 0px) + 10px);
-      right: calc(env(safe-area-inset-right, 0px) + 10px);
-      min-width: 44px;
-      min-height: 44px;
-      margin: 0;
-      padding: 8px 12px;
-      background: rgba(25, 25, 25, .9);
-      border-color: #666;
-      backdrop-filter: blur(8px);
-    }
-    #gameMenu {
-      display: none;
-      position: fixed;
-      z-index: 100001;
-      top: calc(env(safe-area-inset-top, 0px) + 62px);
-      right: calc(env(safe-area-inset-right, 0px) + 10px);
-      width: min(320px, calc(100vw - 20px));
-      max-height: min(70dvh, 520px);
-      overflow-y: auto;
-      margin: 0;
-      padding: 14px;
-      border: 1px solid #555;
-      border-radius: 12px;
-      background: rgba(25, 25, 25, .97);
-      box-shadow: 0 12px 40px rgba(0, 0, 0, .55);
-      backdrop-filter: blur(12px);
-    }
-    #gameMenu .menu-title { margin: 0 0 8px; font-weight: 700; overflow-wrap: anywhere; }
-    #gameMenu .menu-email { margin: 0 0 8px; color: #bbb; font-size: .88rem; overflow-wrap: anywhere; }
-    #gameMenu #menuStatus { margin: 8px 0; color: #b9d8ff; font-size: .84rem; line-height: 1.4; overflow-wrap: anywhere; }
-    #gameMenu button { width: 100%; margin-top: 8px; }
-    #gameMenu #continuePlaying { background: #333; border-color: #555; }
-    #gameMenu #gameSignOut { background: #663333; border-color: #884444; }
-
-    body.game-mode {
-      min-height: 100dvh;
-      padding: 0;
-      overflow: hidden;
-      background: #000;
-    }
-    body.game-mode main {
-      width: 100%;
-      max-width: none;
-      height: 100dvh;
-      margin: 0;
-      padding: 0;
-    }
-    body.game-mode > main > h1,
-    body.game-mode #authSection,
-    body.game-mode #signedIn,
-    body.game-mode #librarySection { display: none !important; }
-    body.game-mode #game-shell {
-      position: fixed;
-      z-index: 1;
-      inset: 0;
-      width: 100vw;
-      max-width: none;
-      height: 100dvh;
-      min-height: 100dvh;
-      aspect-ratio: auto;
-      margin: 0;
-      border: 0;
-      touch-action: none;
-      background: #000;
-    }
-    body.game-mode #gameMenuButton { display: flex; align-items: center; justify-content: center; }
-    body.game-menu-open #gameMenu { display: block; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     #signedIn {
       display: none;
@@ -147,15 +63,229 @@
     #signedIn .row { gap: 8px; }
     #userLabel { min-width: 0; overflow-wrap: anywhere; }
     #signOut { margin: 0; min-height: 36px; padding: 6px 12px; }
-    @media (max-width: 600px) {
+
+    /* Dedicated play workspace: sidebar on desktop, drawer on narrow screens. */
+    #playLayout { display: none; }
+    body.game-mode {
+      min-height: 100dvh;
+      padding: 0;
+      overflow: hidden;
+      background: #000;
+    }
+    body.game-mode main { display: none !important; }
+    body.game-mode #playLayout {
+      position: fixed;
+      inset: 0;
+      z-index: 9000;
+      display: grid;
+      grid-template-columns: 284px minmax(0, 1fr);
+      min-width: 0;
+      min-height: 0;
+      width: 100vw;
+      height: 100dvh;
+      background: #000;
+    }
+    #playSidebar {
+      grid-column: 1;
+      grid-row: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 22px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+      background: #15171c;
+      border-right: 1px solid #30343c;
+    }
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #30343c;
+    }
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      flex: 0 0 42px;
+      border-radius: 12px;
+      background: #245b9c;
+      color: white;
+      font-size: .88rem;
+      font-weight: 800;
+      letter-spacing: .04em;
+    }
+    .brand-copy strong { display: block; font-size: .98rem; }
+    .brand-copy small { display: block; margin-top: 2px; color: #9aa3b2; font-size: .78rem; }
+    .sidebar-block { min-width: 0; }
+    .sidebar-label {
+      margin: 0 0 7px;
+      color: #8d97a7;
+      font-size: .7rem;
+      font-weight: 750;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+    #sidebarGameTitle {
+      color: #fff;
+      font-size: 1.05rem;
+      font-weight: 650;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+    #sidebarUserLabel {
+      color: #d3d8e1;
+      font-size: .88rem;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+    .sidebar-status-box {
+      padding: 12px;
+      border: 1px solid #30343c;
+      border-radius: 10px;
+      background: #1b1e25;
+    }
+    #sidebarStatus {
+      margin: 0;
+      color: #b9d8ff;
+      font-size: .82rem;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+    .sidebar-actions {
+      display: grid;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid #30343c;
+    }
+    .sidebar-actions button { width: 100%; margin: 0; }
+    #sidebarExit { background: #245b9c; border-color: #326da9; }
+    #sidebarSignOut { background: #333; border-color: #555; }
+
+    #playStage {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      grid-column: 2;
+      grid-row: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background: #000;
+    }
+    #playTopbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex: 0 0 52px;
+      height: 52px;
+      min-width: 0;
+      padding: 0 16px;
+      background: #101216;
+      border-bottom: 1px solid #292d34;
+    }
+    #playTopbar .topbar-game-title {
+      min-width: 0;
+      overflow: hidden;
+      color: #e7eaf0;
+      font-size: .9rem;
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #sidebarToggle, #sidebarClose {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      min-height: 44px;
+      margin: 0;
+      padding: 0;
+      border: 1px solid #454b56;
+      border-radius: 10px;
+      background: #222832;
+      color: #fff;
+      font-size: 1.25rem;
+    }
+    #game-shell {
+      position: relative;
+      flex: 1 1 auto;
+      width: 100%;
+      min-width: 0;
+      min-height: 0;
+      height: auto;
+      margin: 0;
+      overflow: hidden;
+      background: #000;
+      touch-action: none;
+    }
+    #game { width: 100%; height: 100%; min-width: 0; min-height: 0; }
+    #sidebarBackdrop { display: none; }
+
+    @media (max-width: 760px) {
       body { padding: 12px; }
       section { padding: 13px; }
-      #game-shell {
-        width: 100%; max-width: none;
-        height: min(62vh, 520px); min-height: 360px;
-        aspect-ratio: auto;
-        margin-top: 12px;
+      body.game-mode #playLayout { display: block; }
+      #playSidebar {
+        position: fixed;
+        z-index: 9003;
+        inset: 0 auto 0 0;
+        width: min(86vw, 330px);
+        max-width: calc(100vw - 48px);
+        padding-top: calc(16px + env(safe-area-inset-top, 0px));
+        transform: translateX(-105%);
+        transition: transform .22s ease;
+        box-shadow: 18px 0 48px rgba(0, 0, 0, .42);
+        border-right: 1px solid #3c424d;
       }
+      body.sidebar-open #playSidebar { transform: translateX(0); }
+      #sidebarBackdrop {
+        position: fixed;
+        z-index: 9002;
+        inset: 0;
+        background: rgba(0, 0, 0, .62);
+      }
+      body.sidebar-open #sidebarBackdrop { display: block; }
+      #playStage { position: absolute; inset: 0; width: 100%; height: 100%; }
+      #playTopbar {
+        position: absolute;
+        z-index: 9001;
+        top: calc(env(safe-area-inset-top, 0px) + 8px);
+        left: calc(env(safe-area-inset-left, 0px) + 8px);
+        right: 8px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        pointer-events: none;
+      }
+      #sidebarToggle { display: inline-flex; pointer-events: auto; }
+      #playTopbar .topbar-game-title {
+        max-width: calc(100vw - 84px);
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: rgba(10, 12, 16, .55);
+        font-size: .8rem;
+        pointer-events: none;
+      }
+      #game-shell {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100dvh;
+        flex: none;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #playSidebar { transition: none; }
     }
   </style>
 </head>
@@ -192,18 +322,49 @@
       <p id="status" role="status" aria-live="polite">Sign in before choosing a ROM.</p>
     </section>
 
-    <div id="game-shell"><div id="game"></div></div>
   </main>
 
-  <button id="gameMenuButton" type="button" aria-label="Open game menu" aria-controls="gameMenu" aria-expanded="false">☰</button>
-  <section id="gameMenu" aria-label="Game menu">
-    <p class="menu-title" id="menuGameTitle">Game menu</p>
-    <p class="menu-email" id="menuUserLabel"></p>
-    <p id="menuStatus" role="status" aria-live="polite">Preparing game...</p>
-    <button id="continuePlaying" type="button">Continue playing</button>
-    <button id="reloadToLibrary" type="button">Exit game / choose another</button>
-    <button id="gameSignOut" type="button">Sign out</button>
-  </section>
+  <div id="playLayout" aria-label="Game player">
+    <aside id="playSidebar" aria-label="Game and account sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">GBA</div>
+        <div class="brand-copy">
+          <strong>Game session</strong>
+          <small>Cloud save enabled</small>
+        </div>
+      </div>
+
+      <div class="sidebar-block">
+        <p class="sidebar-label">Now playing</p>
+        <div id="sidebarGameTitle">Loading game…</div>
+      </div>
+
+      <div class="sidebar-block">
+        <p class="sidebar-label">Signed in as</p>
+        <div id="sidebarUserLabel"></div>
+      </div>
+
+      <div class="sidebar-block sidebar-status-box">
+        <p class="sidebar-label">Save sync</p>
+        <p id="sidebarStatus" role="status" aria-live="polite">Preparing game…</p>
+      </div>
+
+      <div class="sidebar-actions">
+        <button id="sidebarExit" type="button">Exit to library</button>
+        <button id="sidebarSignOut" type="button">Sign out</button>
+      </div>
+    </aside>
+
+    <div id="sidebarBackdrop" aria-hidden="true"></div>
+
+    <section id="playStage" aria-label="Emulator">
+      <div id="playTopbar">
+        <button id="sidebarToggle" type="button" aria-label="Open sidebar" aria-controls="playSidebar" aria-expanded="false">☰</button>
+        <div id="stageGameTitle" class="topbar-game-title"></div>
+      </div>
+      <div id="game-shell"><div id="game"></div></div>
+    </section>
+  </div>
 
   <!-- Supabase JavaScript client v2 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -220,11 +381,13 @@
     const signedInSection = document.getElementById("signedIn");
     const userLabel = document.getElementById("userLabel");
     const signInButton = document.getElementById("signInButton");
-    const menuStatusElement = document.getElementById("menuStatus");
-    const menuUserLabel = document.getElementById("menuUserLabel");
-    const gameMenuButton = document.getElementById("gameMenuButton");
-    const reloadToLibraryButton = document.getElementById("reloadToLibrary");
-    const gameSignOutButton = document.getElementById("gameSignOut");
+    const sidebarStatusElement = document.getElementById("sidebarStatus");
+    const sidebarUserLabel = document.getElementById("sidebarUserLabel");
+    const sidebarGameTitle = document.getElementById("sidebarGameTitle");
+    const stageGameTitle = document.getElementById("stageGameTitle");
+    const sidebarToggleButton = document.getElementById("sidebarToggle");
+    const sidebarExitButton = document.getElementById("sidebarExit");
+    const sidebarSignOutButton = document.getElementById("sidebarSignOut");
 
     let supabaseClient = null;
     let currentUser = null;
@@ -241,34 +404,36 @@
     let gameStartHandled = false;
     let lastSaveCapturePromise = Promise.resolve();
 
-    // Deliberately do not lock document scrolling before a game starts.
-    // On mobile, the page must remain scrollable to reach content below the
-    // emulator. Keyboard game keys are handled separately below.
+    // The pre-game page stays scrollable. Once a ROM starts, the player gets
+    // its own viewport and the rest of the app moves into the sidebar.
     function preparePageForGame() {
-      // No global overflow/height changes here.
+      closeSidebar();
     }
 
     function setStatus(message) {
       statusElement.textContent = message;
-      menuStatusElement.textContent = message;
+      sidebarStatusElement.textContent = message;
     }
 
     function enterGameMode(gameName) {
       document.body.classList.add("game-mode");
-      document.getElementById("menuGameTitle").textContent = gameName || "Now playing";
-      menuUserLabel.textContent = currentUser?.email || "Signed in";
-      document.body.classList.remove("game-menu-open");
-      gameMenuButton.setAttribute("aria-expanded", "false");
+      const title = gameName || "Now playing";
+      sidebarGameTitle.textContent = title;
+      stageGameTitle.textContent = title;
+      sidebarUserLabel.textContent = currentUser?.email || "Signed in";
+      closeSidebar();
     }
 
-    function closeGameMenu() {
-      document.body.classList.remove("game-menu-open");
-      gameMenuButton.setAttribute("aria-expanded", "false");
+    function closeSidebar() {
+      document.body.classList.remove("sidebar-open");
+      sidebarToggleButton.setAttribute("aria-expanded", "false");
+      sidebarToggleButton.setAttribute("aria-label", "Open sidebar");
     }
 
-    function toggleGameMenu() {
-      const isOpen = document.body.classList.toggle("game-menu-open");
-      gameMenuButton.setAttribute("aria-expanded", String(isOpen));
+    function toggleSidebar() {
+      const isOpen = document.body.classList.toggle("sidebar-open");
+      sidebarToggleButton.setAttribute("aria-expanded", String(isOpen));
+      sidebarToggleButton.setAttribute("aria-label", isOpen ? "Close sidebar" : "Open sidebar");
     }
 
     function setSignedIn(user) {
@@ -277,7 +442,7 @@
       signedInSection.style.display = user ? "block" : "none";
       romInput.disabled = !user || emulatorStarted;
       userLabel.textContent = user ? (user.email || "Signed in") : "";
-      menuUserLabel.textContent = user ? (user.email || "Signed in") : "";
+      sidebarUserLabel.textContent = user ? (user.email || "Signed in") : "";
       if (user) setStatus("Signed in. Choose a GBA ROM.");
     }
 
@@ -343,17 +508,20 @@
       setStatus("Signed out.");
     });
 
-    gameMenuButton.addEventListener("click", toggleGameMenu);
-    document.getElementById("continuePlaying").addEventListener("click", closeGameMenu);
-    reloadToLibraryButton.addEventListener("click", () => { void leaveGame({ signOut: false }); });
-    gameSignOutButton.addEventListener("click", () => { void leaveGame({ signOut: true }); });
+    sidebarToggleButton.addEventListener("click", toggleSidebar);
+    document.getElementById("sidebarBackdrop").addEventListener("click", closeSidebar);
+    sidebarExitButton.addEventListener("click", () => { void leaveGame({ signOut: false }); });
+    sidebarSignOutButton.addEventListener("click", () => { void leaveGame({ signOut: true }); });
+    window.addEventListener("keydown", event => {
+      if (event.key === "Escape") closeSidebar();
+    });
 
     async function leaveGame({ signOut = false } = {}) {
       const label = signOut ? "Sign out" : "Exit game";
       if (!window.confirm(`${label} and reload the page? The current battery save will be flushed and uploaded first.`)) return;
 
-      reloadToLibraryButton.disabled = true;
-      gameSignOutButton.disabled = true;
+      sidebarExitButton.disabled = true;
+      sidebarSignOutButton.disabled = true;
       const emulator = window.EJS_emulator;
       const manager = emulator?.gameManager;
 
@@ -389,8 +557,8 @@
         console.error(`${label} failed:`, error);
         setStatus(`${label} stopped: ${error.message || error}`);
         emulator?.play?.();
-        reloadToLibraryButton.disabled = false;
-        gameSignOutButton.disabled = false;
+        sidebarExitButton.disabled = false;
+        sidebarSignOutButton.disabled = false;
       }
     }
 
@@ -721,16 +889,16 @@
         const script = document.createElement("script");
         script.src = "https://cdn.emulatorjs.org/4.2.3/data/loader.js";
         script.onerror = () => {
-          document.body.classList.remove("game-mode", "game-menu-open");
-          gameMenuButton.setAttribute("aria-expanded", "false");
+          document.body.classList.remove("game-mode", "sidebar-open");
+          sidebarToggleButton.setAttribute("aria-expanded", "false");
           setStatus("Could not load EmulatorJS from its CDN.");
           romInput.disabled = false;
         };
         document.body.appendChild(script);
       } catch (error) {
         console.error("Could not prepare ROM:", error);
-        document.body.classList.remove("game-mode", "game-menu-open");
-        gameMenuButton.setAttribute("aria-expanded", "false");
+        document.body.classList.remove("game-mode", "sidebar-open");
+        sidebarToggleButton.setAttribute("aria-expanded", "false");
         setStatus(`Could not prepare ROM: ${error.message || error}`);
         romInput.disabled = false;
       }
