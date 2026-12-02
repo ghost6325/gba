@@ -12,17 +12,8 @@
       color: #eee;
     }
     * { box-sizing: border-box; }
-    html { overscroll-behavior: none; }
-    body { margin: 0; padding: 20px; overscroll-behavior: none; }
-    /* Once a game starts, keep the outer webpage fixed in place. Some
-       EmulatorJS controls receive keyboard focus inside an iframe, so a
-       parent-page keydown handler alone cannot prevent the browser scrolling. */
-    html.emulator-active,
-    html.emulator-active body {
-      height: 100%;
-      overflow: hidden;
-      overscroll-behavior: none;
-    }
+    html { min-height: 100%; }
+    body { margin: 0; padding: 20px; min-height: 100%; }
     main { width: min(900px, 100%); margin: 0 auto; }
     h1 { margin: 0 0 14px; font-size: 1.45rem; }
     h2 { margin: 0 0 12px; font-size: 1rem; }
@@ -64,9 +55,16 @@
       overflow-wrap: anywhere;
     }
     #game-shell {
-      width: 100%; max-width: 640px; height: 480px; margin: 16px auto 0;
-      background: #000; overflow: hidden; overscroll-behavior: contain;
+      width: 100%; max-width: 640px; aspect-ratio: 4 / 3; height: auto;
+      margin: 16px auto 0; background: #000; overflow: hidden;
+      /* Keep game gestures inside the player, but leave the rest of the page
+         normally scrollable on phones. */
       touch-action: none;
+    }
+    @media (max-width: 600px) {
+      body { padding: 12px; }
+      section { padding: 13px; }
+      #game-shell { margin-top: 12px; }
     }
     #game { width: 100%; height: 100%; }
     .muted { color: #aaa; font-size: .88rem; line-height: 1.45; }
@@ -142,20 +140,12 @@
     let lastUploadedHash = null;
     let lastQueuedHash = null;
     let gameStartHandled = false;
-    let pageScrollLocked = false;
 
-    function lockPageScrollForGame() {
-      if (pageScrollLocked) return;
-
-      // Put the emulator in view before disabling page scrolling. This avoids
-      // leaving the game below the visible part of the page on shorter screens.
-      document.getElementById("game-shell").scrollIntoView({
-        behavior: "auto",
-        block: "center",
-        inline: "nearest"
-      });
-      document.documentElement.classList.add("emulator-active");
-      pageScrollLocked = true;
+    // Deliberately do not lock document scrolling when the game starts.
+    // On mobile, the page must remain scrollable to reach content below the
+    // emulator. Keyboard game keys are handled separately below.
+    function preparePageForGame() {
+      // No global overflow/height changes here.
     }
 
     function setStatus(message) {
@@ -463,7 +453,7 @@
       gameStartHandled = true;
       emulatorStarted = true;
       romInput.disabled = true;
-      lockPageScrollForGame();
+      preparePageForGame();
       await restoreCloudSave();
       if (cloudRestoreFinished) {
         startSaveSync();
