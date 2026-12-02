@@ -64,8 +64,8 @@
     #userLabel { min-width: 0; overflow-wrap: anywhere; }
     #signOut { margin: 0; min-height: 36px; padding: 6px 12px; }
 
-    /* Focused play view: the emulator owns the whole viewport. Settings open
-       in an off-canvas panel; the floating gear stays out of the game layout. */
+    /* Focused play view: the emulator fills the viewport. A slim bottom bar
+       opens a settings sheet from the bottom edge. */
     #playLayout { display: none; }
     body.game-mode {
       min-height: 100dvh;
@@ -86,26 +86,31 @@
       overflow: hidden;
       background: #000;
     }
+    /* Settings open as a bottom sheet, not over the left side of the game. */
     #playSidebar {
-      position: fixed;
+      position: absolute;
       z-index: 9003;
-      inset: 0 auto 0 0;
+      inset: auto 0 calc(48px + env(safe-area-inset-bottom, 0px)) 0;
       display: flex;
       flex-direction: column;
-      gap: 18px;
-      width: min(320px, 88vw);
-      max-width: calc(100vw - 48px);
+      gap: 16px;
+      width: min(560px, 100vw);
+      max-width: 100vw;
+      max-height: min(76dvh, 640px);
       min-width: 0;
       min-height: 0;
       overflow-y: auto;
-      padding: calc(18px + env(safe-area-inset-top, 0px)) 18px calc(22px + env(safe-area-inset-bottom, 0px));
+      margin: 0 auto;
+      padding: 18px 18px calc(18px + env(safe-area-inset-bottom, 0px));
       background: #15171c;
-      border-right: 1px solid #3c424d;
-      box-shadow: 18px 0 48px rgba(0, 0, 0, .42);
-      transform: translateX(-105%);
+      border: 1px solid #3c424d;
+      border-bottom: 0;
+      border-radius: 18px 18px 0 0;
+      box-shadow: 0 -18px 48px rgba(0, 0, 0, .42);
+      transform: translateY(calc(100% + 24px));
       transition: transform .22s ease;
     }
-    body.sidebar-open #playSidebar { transform: translateX(0); }
+    body.sidebar-open #playSidebar { transform: translateY(0); }
     .sidebar-brand {
       display: flex;
       align-items: center;
@@ -188,44 +193,44 @@
       border-radius: 0;
       background: #000;
     }
-    #playTopbar {
+    #playBottomBar {
       position: absolute;
       z-index: 9001;
-      top: calc(env(safe-area-inset-top, 0px) + 8px);
-      left: calc(env(safe-area-inset-left, 0px) + 8px);
+      right: 0;
+      bottom: 0;
+      left: 0;
       display: flex;
       align-items: center;
-      gap: 10px;
-      width: auto;
-      height: 44px;
-      padding: 0;
-      border: 0;
-      background: transparent;
+      justify-content: center;
+      min-height: calc(48px + env(safe-area-inset-bottom, 0px));
+      padding: 4px 12px calc(4px + env(safe-area-inset-bottom, 0px));
+      border-top: 1px solid rgba(255,255,255,.10);
+      background: linear-gradient(180deg, rgba(12,14,18,.58), rgba(12,14,18,.94));
       pointer-events: none;
+      backdrop-filter: blur(10px);
     }
-    #playTopbar .topbar-game-title { display: none; }
+    #playBottomBar .bottom-bar-label { display: none; }
     #sidebarToggle {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 48px;
-      height: 48px;
-      min-width: 48px;
-      min-height: 48px;
+      gap: 8px;
+      min-width: 112px;
+      min-height: 38px;
       margin: 0;
-      padding: 0;
-      border: 1px solid rgba(255,255,255,.28);
-      border-radius: 50%;
-      background: rgba(25, 29, 36, .78);
+      padding: 6px 18px;
+      border: 1px solid rgba(255,255,255,.22);
+      border-radius: 999px;
+      background: rgba(38, 44, 54, .96);
       color: #fff;
-      font-size: 1.45rem;
+      font-size: .9rem;
+      font-weight: 600;
       line-height: 1;
       pointer-events: auto;
-      backdrop-filter: blur(10px);
-      box-shadow: 0 3px 16px rgba(0,0,0,.35);
+      box-shadow: 0 2px 12px rgba(0,0,0,.28);
       -webkit-tap-highlight-color: transparent;
     }
-    #sidebarToggle:active { transform: scale(.94); }
+    #sidebarToggle:active { transform: scale(.97); }
     #sidebarToggle:focus-visible { outline: 2px solid #8fc5ff; outline-offset: 3px; }
     #game-shell {
       position: absolute;
@@ -249,6 +254,9 @@
     }
     body.sidebar-open #sidebarBackdrop { display: block; }
 
+    @media (max-width: 520px) {
+      #playSidebar { width: 100%; max-height: 78dvh; }
+    }
     @media (prefers-reduced-motion: reduce) {
       #playSidebar { transition: none; }
     }
@@ -323,9 +331,8 @@
     <div id="sidebarBackdrop" aria-hidden="true"></div>
 
     <section id="playStage" aria-label="Emulator">
-      <div id="playTopbar">
-        <button id="sidebarToggle" type="button" aria-label="Open game settings" aria-controls="playSidebar" aria-expanded="false" title="Game settings">⚙</button>
-        <div id="stageGameTitle" class="topbar-game-title"></div>
+      <div id="playBottomBar" aria-label="Game menu bar">
+        <button id="sidebarToggle" type="button" aria-label="Open game menu" aria-controls="playSidebar" aria-expanded="false" title="Game menu">☰ <span>Menu</span></button>
       </div>
       <div id="game-shell"><div id="game"></div></div>
     </section>
@@ -349,7 +356,6 @@
     const sidebarStatusElement = document.getElementById("sidebarStatus");
     const sidebarUserLabel = document.getElementById("sidebarUserLabel");
     const sidebarGameTitle = document.getElementById("sidebarGameTitle");
-    const stageGameTitle = document.getElementById("stageGameTitle");
     const sidebarToggleButton = document.getElementById("sidebarToggle");
     const sidebarExitButton = document.getElementById("sidebarExit");
     const sidebarSignOutButton = document.getElementById("sidebarSignOut");
@@ -384,7 +390,6 @@
       document.body.classList.add("game-mode");
       const title = gameName || "Now playing";
       sidebarGameTitle.textContent = title;
-      stageGameTitle.textContent = title;
       sidebarUserLabel.textContent = currentUser?.email || "Signed in";
       closeSidebar();
     }
@@ -392,13 +397,13 @@
     function closeSidebar() {
       document.body.classList.remove("sidebar-open");
       sidebarToggleButton.setAttribute("aria-expanded", "false");
-      sidebarToggleButton.setAttribute("aria-label", "Open game settings");
+      sidebarToggleButton.setAttribute("aria-label", "Open game menu");
     }
 
     function toggleSidebar() {
       const isOpen = document.body.classList.toggle("sidebar-open");
       sidebarToggleButton.setAttribute("aria-expanded", String(isOpen));
-      sidebarToggleButton.setAttribute("aria-label", isOpen ? "Close game settings" : "Open game settings");
+      sidebarToggleButton.setAttribute("aria-label", isOpen ? "Close game menu" : "Open game menu");
     }
 
     function setSignedIn(user) {
