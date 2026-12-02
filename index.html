@@ -64,8 +64,8 @@
     #userLabel { min-width: 0; overflow-wrap: anywhere; }
     #signOut { margin: 0; min-height: 36px; padding: 6px 12px; }
 
-    /* Focused play view: the emulator owns the whole viewport. The sidebar
-       is an off-canvas drawer on every screen size, never a permanent column. */
+    /* Focused play view: the emulator owns the whole viewport. Settings open
+       in an off-canvas panel; the floating gear stays out of the game layout. */
     #playLayout { display: none; }
     body.game-mode {
       min-height: 100dvh;
@@ -204,24 +204,29 @@
       pointer-events: none;
     }
     #playTopbar .topbar-game-title { display: none; }
-    #sidebarToggle, #sidebarClose {
+    #sidebarToggle {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 44px;
-      height: 44px;
-      min-width: 44px;
-      min-height: 44px;
+      width: 48px;
+      height: 48px;
+      min-width: 48px;
+      min-height: 48px;
       margin: 0;
       padding: 0;
-      border: 1px solid rgba(255,255,255,.25);
-      border-radius: 10px;
-      background: rgba(25, 29, 36, .88);
+      border: 1px solid rgba(255,255,255,.28);
+      border-radius: 50%;
+      background: rgba(25, 29, 36, .78);
       color: #fff;
-      font-size: 1.25rem;
+      font-size: 1.45rem;
+      line-height: 1;
       pointer-events: auto;
-      backdrop-filter: blur(8px);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 3px 16px rgba(0,0,0,.35);
+      -webkit-tap-highlight-color: transparent;
     }
+    #sidebarToggle:active { transform: scale(.94); }
+    #sidebarToggle:focus-visible { outline: 2px solid #8fc5ff; outline-offset: 3px; }
     #game-shell {
       position: absolute;
       inset: 0;
@@ -285,12 +290,12 @@
   </main>
 
   <div id="playLayout" aria-label="Game player">
-    <aside id="playSidebar" aria-label="Game and account sidebar">
+    <aside id="playSidebar" aria-label="Game settings panel">
       <div class="sidebar-brand">
-        <div class="brand-mark" aria-hidden="true">GBA</div>
+        <div class="brand-mark" aria-hidden="true">⚙</div>
         <div class="brand-copy">
-          <strong>Game session</strong>
-          <small>Cloud save enabled</small>
+          <strong>Game settings</strong>
+          <small>Account and cloud saves</small>
         </div>
       </div>
 
@@ -319,7 +324,7 @@
 
     <section id="playStage" aria-label="Emulator">
       <div id="playTopbar">
-        <button id="sidebarToggle" type="button" aria-label="Open sidebar" aria-controls="playSidebar" aria-expanded="false">☰</button>
+        <button id="sidebarToggle" type="button" aria-label="Open game settings" aria-controls="playSidebar" aria-expanded="false" title="Game settings">⚙</button>
         <div id="stageGameTitle" class="topbar-game-title"></div>
       </div>
       <div id="game-shell"><div id="game"></div></div>
@@ -365,7 +370,7 @@
     let lastSaveCapturePromise = Promise.resolve();
 
     // The pre-game page stays scrollable. Once a ROM starts, the player gets
-    // its own viewport and the rest of the app moves into the sidebar.
+    // its own viewport and account/save actions move into the settings panel.
     function preparePageForGame() {
       closeSidebar();
     }
@@ -387,13 +392,13 @@
     function closeSidebar() {
       document.body.classList.remove("sidebar-open");
       sidebarToggleButton.setAttribute("aria-expanded", "false");
-      sidebarToggleButton.setAttribute("aria-label", "Open sidebar");
+      sidebarToggleButton.setAttribute("aria-label", "Open game settings");
     }
 
     function toggleSidebar() {
       const isOpen = document.body.classList.toggle("sidebar-open");
       sidebarToggleButton.setAttribute("aria-expanded", String(isOpen));
-      sidebarToggleButton.setAttribute("aria-label", isOpen ? "Close sidebar" : "Open sidebar");
+      sidebarToggleButton.setAttribute("aria-label", isOpen ? "Close game settings" : "Open game settings");
     }
 
     function setSignedIn(user) {
