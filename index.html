@@ -62,6 +62,79 @@
     }
     #game { width: 100%; height: 100%; }
     .muted { color: #aaa; font-size: .88rem; line-height: 1.45; }
+
+    /* The play screen has its own small menu; the library UI stays out of the way. */
+    #gameMenuButton {
+      display: none;
+      position: fixed;
+      z-index: 100000;
+      top: calc(env(safe-area-inset-top, 0px) + 10px);
+      right: calc(env(safe-area-inset-right, 0px) + 10px);
+      min-width: 44px;
+      min-height: 44px;
+      margin: 0;
+      padding: 8px 12px;
+      background: rgba(25, 25, 25, .9);
+      border-color: #666;
+      backdrop-filter: blur(8px);
+    }
+    #gameMenu {
+      display: none;
+      position: fixed;
+      z-index: 100001;
+      top: calc(env(safe-area-inset-top, 0px) + 62px);
+      right: calc(env(safe-area-inset-right, 0px) + 10px);
+      width: min(320px, calc(100vw - 20px));
+      max-height: min(70dvh, 520px);
+      overflow-y: auto;
+      margin: 0;
+      padding: 14px;
+      border: 1px solid #555;
+      border-radius: 12px;
+      background: rgba(25, 25, 25, .97);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, .55);
+      backdrop-filter: blur(12px);
+    }
+    #gameMenu .menu-title { margin: 0 0 8px; font-weight: 700; overflow-wrap: anywhere; }
+    #gameMenu .menu-email { margin: 0 0 8px; color: #bbb; font-size: .88rem; overflow-wrap: anywhere; }
+    #gameMenu #menuStatus { margin: 8px 0; color: #b9d8ff; font-size: .84rem; line-height: 1.4; overflow-wrap: anywhere; }
+    #gameMenu button { width: 100%; margin-top: 8px; }
+    #gameMenu #continuePlaying { background: #333; border-color: #555; }
+    #gameMenu #gameSignOut { background: #663333; border-color: #884444; }
+
+    body.game-mode {
+      min-height: 100dvh;
+      padding: 0;
+      overflow: hidden;
+      background: #000;
+    }
+    body.game-mode main {
+      width: 100%;
+      max-width: none;
+      height: 100dvh;
+      margin: 0;
+      padding: 0;
+    }
+    body.game-mode > main > h1,
+    body.game-mode #authSection,
+    body.game-mode #signedIn,
+    body.game-mode #librarySection { display: none !important; }
+    body.game-mode #game-shell {
+      position: fixed;
+      z-index: 1;
+      inset: 0;
+      width: 100vw;
+      max-width: none;
+      height: 100dvh;
+      min-height: 100dvh;
+      aspect-ratio: auto;
+      margin: 0;
+      border: 0;
+      touch-action: none;
+      background: #000;
+    }
+    body.game-mode #gameMenuButton { display: flex; align-items: center; justify-content: center; }
+    body.game-menu-open #gameMenu { display: block; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     #signedIn {
       display: none;
@@ -112,7 +185,7 @@
       </div>
     </section>
 
-    <section>
+    <section id="librarySection">
       <h2>Choose a GBA ROM</h2>
       <input type="file" id="rom" accept=".gba,.zip" disabled>
       <p class="muted">Your ROM is read locally by the browser. This page uploads only the game's in-game save data, not the ROM.</p>
@@ -121,6 +194,16 @@
 
     <div id="game-shell"><div id="game"></div></div>
   </main>
+
+  <button id="gameMenuButton" type="button" aria-label="Open game menu" aria-controls="gameMenu" aria-expanded="false">☰</button>
+  <section id="gameMenu" aria-label="Game menu">
+    <p class="menu-title" id="menuGameTitle">Game menu</p>
+    <p class="menu-email" id="menuUserLabel"></p>
+    <p id="menuStatus" role="status" aria-live="polite">Preparing game...</p>
+    <button id="continuePlaying" type="button">Continue playing</button>
+    <button id="reloadToLibrary" type="button">Exit game / choose another</button>
+    <button id="gameSignOut" type="button">Sign out</button>
+  </section>
 
   <!-- Supabase JavaScript client v2 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -137,6 +220,11 @@
     const signedInSection = document.getElementById("signedIn");
     const userLabel = document.getElementById("userLabel");
     const signInButton = document.getElementById("signInButton");
+    const menuStatusElement = document.getElementById("menuStatus");
+    const menuUserLabel = document.getElementById("menuUserLabel");
+    const gameMenuButton = document.getElementById("gameMenuButton");
+    const reloadToLibraryButton = document.getElementById("reloadToLibrary");
+    const gameSignOutButton = document.getElementById("gameSignOut");
 
     let supabaseClient = null;
     let currentUser = null;
@@ -151,8 +239,9 @@
     let lastUploadedHash = null;
     let lastQueuedHash = null;
     let gameStartHandled = false;
+    let lastSaveCapturePromise = Promise.resolve();
 
-    // Deliberately do not lock document scrolling when the game starts.
+    // Deliberately do not lock document scrolling before a game starts.
     // On mobile, the page must remain scrollable to reach content below the
     // emulator. Keyboard game keys are handled separately below.
     function preparePageForGame() {
@@ -161,6 +250,25 @@
 
     function setStatus(message) {
       statusElement.textContent = message;
+      menuStatusElement.textContent = message;
+    }
+
+    function enterGameMode(gameName) {
+      document.body.classList.add("game-mode");
+      document.getElementById("menuGameTitle").textContent = gameName || "Now playing";
+      menuUserLabel.textContent = currentUser?.email || "Signed in";
+      document.body.classList.remove("game-menu-open");
+      gameMenuButton.setAttribute("aria-expanded", "false");
+    }
+
+    function closeGameMenu() {
+      document.body.classList.remove("game-menu-open");
+      gameMenuButton.setAttribute("aria-expanded", "false");
+    }
+
+    function toggleGameMenu() {
+      const isOpen = document.body.classList.toggle("game-menu-open");
+      gameMenuButton.setAttribute("aria-expanded", String(isOpen));
     }
 
     function setSignedIn(user) {
@@ -169,6 +277,7 @@
       signedInSection.style.display = user ? "block" : "none";
       romInput.disabled = !user || emulatorStarted;
       userLabel.textContent = user ? (user.email || "Signed in") : "";
+      menuUserLabel.textContent = user ? (user.email || "Signed in") : "";
       if (user) setStatus("Signed in. Choose a GBA ROM.");
     }
 
@@ -233,6 +342,57 @@
       setSignedIn(null);
       setStatus("Signed out.");
     });
+
+    gameMenuButton.addEventListener("click", toggleGameMenu);
+    document.getElementById("continuePlaying").addEventListener("click", closeGameMenu);
+    reloadToLibraryButton.addEventListener("click", () => { void leaveGame({ signOut: false }); });
+    gameSignOutButton.addEventListener("click", () => { void leaveGame({ signOut: true }); });
+
+    async function leaveGame({ signOut = false } = {}) {
+      const label = signOut ? "Sign out" : "Exit game";
+      if (!window.confirm(`${label} and reload the page? The current battery save will be flushed and uploaded first.`)) return;
+
+      reloadToLibraryButton.disabled = true;
+      gameSignOutButton.disabled = true;
+      const emulator = window.EJS_emulator;
+      const manager = emulator?.gameManager;
+
+      try {
+        if (emulatorStarted && cloudRestoreFinished) {
+          if (!manager || typeof manager.saveSaveFiles !== "function") {
+            throw new Error("EmulatorJS does not expose the save-flush method required for a safe exit.");
+          }
+          emulator.pause();
+          setStatus("Saving before exit…");
+          manager.saveSaveFiles();
+          // Give the 4.2.3 save event a chance to start its async hash/upload.
+          await new Promise(resolve => setTimeout(resolve, 300));
+          await lastSaveCapturePromise;
+
+          const deadline = Date.now() + 12000;
+          while ((uploadInProgress || queuedSaveBytes) && Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+          }
+          if (uploadInProgress || queuedSaveBytes) {
+            throw new Error("The latest save has not finished uploading. Keep playing and try again when sync is stable.");
+          }
+        } else if (emulatorStarted && !cloudRestoreFinished) {
+          throw new Error("Cloud save restore did not finish, so I cannot safely confirm that the cloud copy is protected. Do not reload yet.");
+        }
+
+        if (signOut) {
+          const { error } = await supabaseClient.auth.signOut();
+          if (error) throw error;
+        }
+        window.location.reload();
+      } catch (error) {
+        console.error(`${label} failed:`, error);
+        setStatus(`${label} stopped: ${error.message || error}`);
+        emulator?.play?.();
+        reloadToLibraryButton.disabled = false;
+        gameSignOutButton.disabled = false;
+      }
+    }
 
     async function sha256Hex(arrayBuffer) {
       if (!crypto?.subtle) throw new Error("This browser does not support Web Crypto. Use localhost or HTTPS.");
@@ -398,7 +558,7 @@
         type: saveBytes?.constructor?.name || typeof saveBytes,
         size: saveBytes?.byteLength ?? saveBytes?.length ?? 0
       });
-      void queueSaveBytes(saveBytes, "Automatic save flush");
+      lastSaveCapturePromise = queueSaveBytes(saveBytes, "Automatic save flush");
     }
 
     function downloadSaveBackup(rawSave) {
@@ -535,6 +695,7 @@
 
         const displayName = file.name.replace(/\.[^.]+$/, "");
         setStatus(`Loading ${displayName}. Cloud save key: ${romHash.slice(0, 12)}...`);
+        enterGameMode(displayName);
 
         window.EJS_player = "#game";
         window.EJS_core = "gba";
@@ -545,9 +706,12 @@
         window.EJS_pathtodata = "https://cdn.emulatorjs.org/4.2.3/data/";
         // Force EmulatorJS's touch-oriented interface on phones/tablets.
         // Desktop browsers retain the normal desktop interface.
-        const hasTouchInput = window.matchMedia?.("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+        const hasTouchInput = ("ontouchstart" in window) || navigator.maxTouchPoints > 0 ||
+          Boolean(window.matchMedia?.("(pointer: coarse)").matches);
         window.EJS_browserMode = hasTouchInput ? "mobile" : "desktop";
         window.EJS_controlScheme = "gba";
+        // Keep the EmulatorJS gamepad toolbar toggle available on touch devices.
+        window.EJS_Buttons = { gamepad: true };
         window.EJS_startOnLoaded = true;
         // EmulatorJS 4.2.3 supports EJS_onGameStart and EJS_onSaveSave.
         // Automatic uploads subscribe to its saveSaveFiles event after startup.
@@ -557,12 +721,16 @@
         const script = document.createElement("script");
         script.src = "https://cdn.emulatorjs.org/4.2.3/data/loader.js";
         script.onerror = () => {
+          document.body.classList.remove("game-mode", "game-menu-open");
+          gameMenuButton.setAttribute("aria-expanded", "false");
           setStatus("Could not load EmulatorJS from its CDN.");
           romInput.disabled = false;
         };
         document.body.appendChild(script);
       } catch (error) {
         console.error("Could not prepare ROM:", error);
+        document.body.classList.remove("game-mode", "game-menu-open");
+        gameMenuButton.setAttribute("aria-expanded", "false");
         setStatus(`Could not prepare ROM: ${error.message || error}`);
         romInput.disabled = false;
       }
